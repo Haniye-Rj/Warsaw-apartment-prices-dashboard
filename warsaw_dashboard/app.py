@@ -356,14 +356,20 @@ with tab_ai:
     st.caption("The assistant answers from aggregated statistics of the full dataset "
                "(not from your current filters). It can make mistakes, so check "
                "important numbers in the charts.")
-    api_key = get_secret("OPENAI_API_KEY")
+    groq_key = get_secret("GROQ_API_KEY")
+    api_key = groq_key or get_secret("OPENAI_API_KEY")
     if not api_key:
-        st.info("The assistant is switched off. Add `OPENAI_API_KEY` to the app's "
-                "secrets to enable it (see README).")
+        st.info("The assistant is switched off. Add `GROQ_API_KEY` (free) or `OPENAI_API_KEY` "
+                "to the app's secrets to enable it (see README).")
     else:
         from openai import OpenAI  # imported here so the dashboard works without the package
 
-        model = get_secret("OPENAI_MODEL", "gpt-4o-mini")
+        if groq_key:
+            base_url = "https://api.groq.com/openai/v1"
+            model = get_secret("GROQ_MODEL", "openai/gpt-oss-20b")
+        else:
+            base_url = None
+            model = get_secret("OPENAI_MODEL", "gpt-4o-mini")
         max_q = int(get_secret("MAX_QUESTIONS_PER_SESSION", 15))
         if "chat" not in st.session_state:
             st.session_state.chat = []
@@ -384,7 +390,7 @@ with tab_ai:
                     st.markdown(prompt)
                 with st.chat_message("assistant"):
                     try:
-                        client = OpenAI(api_key=api_key)
+                        client = OpenAI(api_key=api_key, base_url=base_url)
                         messages = ([{"role": "system",
                                       "content": SYSTEM_PROMPT + "\n\nDATA SUMMARY:\n"
                                                  + ai_context(df)}]
@@ -392,11 +398,16 @@ with tab_ai:
                         resp = client.chat.completions.create(model=model, messages=messages)
                         answer = resp.choices[0].message.content
                     except Exception as e:  # never show the raw error: it may contain key fragments
-                        answer = (f"Sorry, the assistant could not answer ({type(e).__name__}). "
-                                  "Please try again later.")
+                        if type(e).__name__ == "RateLimitError":
+                            answer = ("The assistant is busy or out of quota (rate limit). "
+                                      "Wait a minute and try again, or check the provider's "
+                                      "usage limits.")
+                        else:
+                            answer = (f"Sorry, the assistant could not answer ({type(e).__name__}). "
+                                      "Please try again later.")
                     st.markdown(answer)
                 st.session_state.chat.append({"role": "assistant", "content": answer})
-
+              
 # ------------------------------------------------------------------- footer
 st.divider()
 st.caption(SOURCE)
