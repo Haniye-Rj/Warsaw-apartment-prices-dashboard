@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.streamlit/secrets.toml
+.env
+
+# raw data and ingestion leftovers: do not publish
+transakcje_all.csv
+parts/
+raw/
+analysis_output*/
+growth_output/
